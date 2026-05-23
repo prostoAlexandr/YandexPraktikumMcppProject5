@@ -1,10 +1,11 @@
 #pragma once
 #include "geometry.hpp"
 #include <algorithm>
+#include <expected>
 #include <format>
 #include <set>
-#include <vector>
 #include <stdexcept>
+#include <vector>
 
 namespace geometry::triangulation {
 
@@ -87,9 +88,11 @@ struct Edge {
 };
 
 //Ваш код здесь
-inline std::vector<DelaunayTriangle> DelaunayTriangulation(std::span<const Point2D> points) {
-   if (points.size() < 3) {
-        throw std::logic_error("At least three points are required for triangulation.");
+enum class GeometryError { NO_ERROR, ERROR };
+
+inline std::expected<std::vector<DelaunayTriangle>, GeometryError> DelaunayTriangulation(std::span<const Point2D> points) {
+    if (points.size() < 3) {
+        return std::unexpected(GeometryError::ERROR);
     }
 
     auto [minX, maxX] =
