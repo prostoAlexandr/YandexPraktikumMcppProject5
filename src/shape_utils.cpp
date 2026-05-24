@@ -1,5 +1,10 @@
 #include "shape_utils.hpp"
+#include "geometry.hpp"
+#include "queries.hpp"
 #include <functional>
+#include <iterator>
+#include <optional>
+#include <variant>
 
 namespace geometry::utils {
 // Разбивает строку на слова (по пробелам), игнорируя лишние пробелы
@@ -79,6 +84,15 @@ std::optional<int> RequireIntegerAtLeast(double d, int min_value) {
 */
 std::optional<Shape> MakeCircle(const std::vector<double>& v) {
     //Ваш код здесь
+    auto check_size = [](const auto &v) -> std::optional<std::decay_t<decltype(v)>> {
+        return v.size() != 3 ? std::nullopt : std::optional(v);
+    };
+    auto check_radius = [](const auto &v) -> std::optional<std::decay_t<decltype(v)>> {
+        return v[2] <= 0 ? std::nullopt : std::optional(v);
+    };
+    auto make_circle = [](const auto &v) -> std::optional<Circle> { return Circle{{v[0], v[1]}, v[2]}; };
+
+    return std::optional(v).and_then(check_size).and_then(check_radius).transform(make_circle).value_or(std::nullopt);
 }
 
 /**
@@ -89,6 +103,12 @@ std::optional<Shape> MakeCircle(const std::vector<double>& v) {
 */
 std::optional<Shape> MakeLine(const std::vector<double>& v) {
     //Ваш код здесь
+    auto check_size = [](const auto &v) -> std::optional<std::decay_t<decltype(v)>> {
+        return v.size() != 4 ? std::nullopt : std::optional(v);
+    };
+    auto make_line = [](const auto &v) -> std::optional<Line> { return Line{{v[0], v[1]}, {v[2], v[3]}}; };
+
+    return std::optional(v).and_then(check_size).transform(make_line).value_or(std::nullopt);
 }
 
 /**
@@ -99,6 +119,12 @@ std::optional<Shape> MakeLine(const std::vector<double>& v) {
 */
 std::optional<Shape> MakeTriangle(const std::vector<double>& v) {
     //Ваш код здесь
+    auto check_size = [](const auto &v) -> std::optional<std::decay_t<decltype(v)>> {
+        return v.size() != 6 ? std::nullopt : std::optional(v);
+    };
+    auto make_triangle = [](const auto &v) -> std::optional<Triangle> { return Triangle{{v[0], v[1]}, {v[2], v[3]}, {v[4], v[5]}}; };
+
+    return std::optional(v).and_then(check_size).transform(make_triangle).value_or(std::nullopt);
 }
 
 /**
@@ -110,6 +136,19 @@ std::optional<Shape> MakeTriangle(const std::vector<double>& v) {
 */
 std::optional<Shape> MakeRectangle(const std::vector<double>& v) {
     //Ваш код здесь
+    auto check_size = [](const auto &v) -> std::optional<std::decay_t<decltype(v)>> {
+        return v.size() != 4 ? std::nullopt : std::optional(v);
+    };
+    auto check_radius = [](const auto &v) -> std::optional<std::decay_t<decltype(v)>> {
+        return (v[2] <= 0 || v[3] <= 0) ? std::nullopt : std::optional(v);
+    };
+    auto make_rectangle = [](const auto &v) -> std::optional<Rectangle> { return Rectangle{{v[0], v[1]}, v[2], v[3]}; };
+
+    return std::optional(v)
+        .and_then(check_size)
+        .and_then(check_radius)
+        .transform(make_rectangle)
+        .value_or(std::nullopt);
 }
 
 /**
@@ -125,6 +164,31 @@ std::optional<Shape> MakeRectangle(const std::vector<double>& v) {
 */
 std::optional<Shape> MakePolygon(const std::vector<double>& v) {
     //Ваш код здесь
+    auto check_size = [](const auto &v) -> std::optional<std::decay_t<decltype(v)>> {
+        return v.size() != 4 ? std::nullopt : std::optional(v);
+    };
+    auto check_radius = [](const auto &v) -> std::optional<std::decay_t<decltype(v)>> {
+        return v[2] <= 0 ? std::nullopt : std::optional(v);
+    };
+    auto check_sides_value = [](const auto &v) -> std::optional<std::decay_t<decltype(v)>> {
+        auto sides_opt = ParseDouble(std::to_string(v[3]));
+        return (!sides_opt.has_value()) ? std::nullopt : std::optional(v);
+    };
+    auto check_sides = [](const auto &v) -> std::optional<std::decay_t<decltype(v)>> {
+        int sides = static_cast<int>(v[3]);
+        return (sides != v[3] || sides < 3) ? std::nullopt : std::optional(v);
+    };
+    auto make_rectangular_polygon = [](const auto &v) -> std::optional<RegularPolygon> {
+        return RegularPolygon{{v[0], v[1]}, v[2], static_cast<int>(v[3])};
+    };
+
+    return std::optional(v)
+        .and_then(check_size)
+        .and_then(check_radius)
+        .and_then(check_sides_value)
+        .and_then(check_sides)
+        .transform(make_rectangular_polygon)
+        .value_or(std::nullopt);
 }
 
 // Парсинг одной фигуры
@@ -194,6 +258,13 @@ std::vector<std::pair<Shape, Shape>> FindAllCollisions(std::span<const Shape> sh
      *
      * Также используйте наиболее эффективный метод добавления объектов в collisions
      */
+    for (auto it = shapes.begin(); it != std::prev(shapes.end()); ++it) {
+        std::ranges::for_each(std::next(it), shapes.end(), [&it, &collisions](const Shape &shape) {
+            if (queries::BoundingBoxesOverlap(*it, shape)) {
+                collisions.emplace_back(*it, shape);
+            }
+        });
+    }
 
     return collisions;
 }
@@ -206,6 +277,29 @@ std::optional<size_t> FindHighestShape(std::span<const Shape> shapes) {
      * Важно: использование ручной итерации по фигурам не разрешается
      */
 
-    return std::nullopt;
+    if (shapes.empty()) {
+        return std::nullopt;
+    }
+
+    return std::ranges::distance(shapes.begin(), std::ranges::max_element(shapes, {}, [](const Shape &shape) {
+                                     return std::visit([](const auto &shape) { return shape.Height(); }, shape);
+                                 }));
+}
+
+std::optional<size_t> FindLowestShape(std::span<const Shape> shapes) {
+
+    /*
+     * Используйте библиотеку ranges, чтобы найти самую высокую фигуру
+     *
+     * Важно: использование ручной итерации по фигурам не разрешается
+     */
+
+    if (shapes.empty()) {
+        return std::nullopt;
+    }
+
+    return std::ranges::distance(shapes.begin(), std::ranges::min_element(shapes, {}, [](const Shape &shape) {
+                                     return std::visit([](const auto &shape) { return shape.Height(); }, shape);
+                                 }));
 }
 }

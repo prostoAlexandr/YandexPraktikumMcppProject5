@@ -7,8 +7,12 @@
 #include "visualization.hpp"
 
 #include <algorithm>
+#include <iterator>
+#include <optional>
 #include <print>
+#include <random>
 #include <ranges>
+#include <variant>
 
 using namespace geometry;
 
@@ -26,9 +30,34 @@ void PrintAllIntersections(const Shape &shape, std::span<const Shape> others) {
      *     - Пересечение найдено в точке A между фигурами B и C
      *     - Фигуры B и C не пересекаются
      */
+
+    auto intersection_print_visitor = [](const auto &point) {
+        return [&point](const auto &lhs, const auto &rhs) {
+            std::println("Пересечение найдено в точке {} между фигурами {} и {}", point, lhs, rhs);
+        };
+    };
+
+    auto no_intersection_print_visitor = [](const auto &lhs, const auto &rhs) {
+        std::println("Фигуры {} и {} не пересекаются", lhs, rhs);
+    };
+
+    auto filtered = views::filter(
+        others, [&shape](const auto &other) { return intersections::GetIntersectPoint(shape, other).has_value(); });
+
+    rng::for_each(filtered, [&shape, &intersection_print_visitor, &no_intersection_print_visitor](const auto &other) {
+        intersections::GetIntersectPoint(shape, other)
+            .and_then([&shape, &other, &intersection_print_visitor](const auto &point) {
+                std::visit(intersection_print_visitor(point), shape, other);
+                return std::optional(point);
+            })
+            .or_else([&shape, &other, &no_intersection_print_visitor]() -> std::optional<Point2D> {
+                std::visit(no_intersection_print_visitor, shape, other);
+                return std::nullopt;
+            });
+    });
 }
 
-void PrintDistancesFromPointToShapes(Point2D p, std::span<const Shape> shapes) {
+void PrintDistancesFromPointToShapes(Point2D point, std::span<const Shape> shapes) {
     std::println("\n=== Distance from Point Test ===");
 
     /*
@@ -36,6 +65,21 @@ void PrintDistancesFromPointToShapes(Point2D p, std::span<const Shape> shapes) {
      * Затем найдите расстояния от заданной точки до всех выбранных фигур.
      * Выведите результат в формате "Расстояние от точки P до фигуры S равно D"
      */
+    auto distance_print_visitor = [](const Point2D &point, double distance) {
+        return [&point, &distance](const auto &shape) {
+            std::println("Расстояние от точки {} до фигуры {} равно {}", point, shape, distance);
+        };
+    };
+
+    constexpr size_t samples_count = 5;
+    std::vector<Shape> samples;
+    samples.reserve(samples_count);
+    rng::sample(shapes, std::back_inserter(samples), samples_count, std::mt19937{std::random_device{}()});
+
+    rng::for_each(samples, [&point, &distance_print_visitor](const auto &sample) {
+        auto distance = std::visit(queries::DistanceVisitor(point), sample);
+        std::visit(distance_print_visitor(point, distance), sample);
+    });
 }
 
 void PerformShapeAnalysis(std::span<const Shape> shapes) {
@@ -47,6 +91,23 @@ void PerformShapeAnalysis(std::span<const Shape> shapes) {
      *     - Найти самую высокую фигуру (чья высота наибольшая)expected
      *     - Вывести расстояние между любыми двумя фигурами, которые поддерживают данную функциональность
      */
+
+    auto collisions = utils::FindAllCollisions(shapes);
+    auto highest = utils::FindHighestShape(shapes);
+
+    auto distance_print_visitor = [](double distance) {
+        return [distance](const auto &rhs, const auto &lhs) {
+            std::println("Расстояние между фигурами {} и {} составляет {}", lhs, rhs, distance);
+        };
+    };
+    for (auto out_it = shapes.begin(); out_it != std::prev(shapes.end()); ++out_it) {
+        for (auto int_it = std::next(out_it); int_it != shapes.end(); ++int_it) {
+            auto distance = std::visit(queries::ShapeToShapeDistanceVisitor{}, *out_it, *int_it);
+            if (distance.has_value()) {
+                std::visit(distance_print_visitor(distance.value()), *out_it, *int_it);
+            }
+        };
+    }
 }
 
 void PerformExtraShapeAnalysis(std::span<const Shape> shapes) {
@@ -57,6 +118,35 @@ void PerformExtraShapeAnalysis(std::span<const Shape> shapes) {
      *     - Вывести 3 любые фигуры, которые находятся выше 50.0
      *     - Вывести фигуры с наименьшей и с наибольшей высотами
      */
+
+    auto coord_getter = [](const auto &shape) { return shape.BoundBox().min_x; };
+    auto shape_printer_visitor = [](const auto &shape) { std::println("{}", shape); };
+    auto higher_fifty =
+        shapes | views::filter([&coord_getter](const auto &shape) { return std::visit(coord_getter, shape) > 50; }) |
+        views::take(3);
+    std::println("3 figures higher than 50:");
+    rng::for_each(higher_fifty,
+                  [&shape_printer_visitor](const auto &shape) { std::visit(shape_printer_visitor, shape); });
+    
+    std::println("Highest shape:");
+    auto highest_shape = utils::FindHighestShape(shapes);
+    if (highest_shape.has_value())
+    {
+        std::visit(shape_printer_visitor, shapes[highest_shape.value()]);
+    }
+    else {
+        std::println("None");
+    }
+
+    std::println("Lowest shape:");
+    auto lowest_shape = utils::FindLowestShape(shapes);
+    if (lowest_shape.has_value())
+    {
+        std::visit(shape_printer_visitor, shapes[lowest_shape.value()]);
+    }
+    else {
+        std::println("None");
+    }
 }
 
 int main() {
