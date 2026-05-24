@@ -122,7 +122,7 @@ std::optional<Shape> MakeTriangle(const std::vector<double>& v) {
     auto check_size = [](const auto &v) -> std::optional<std::decay_t<decltype(v)>> {
         return v.size() != 6 ? std::nullopt : std::optional(v);
     };
-    auto make_triangle = [](const auto &v) -> std::optional<Line> { return Line{{v[0], v[1]}, {v[2], v[3]}}; };
+    auto make_triangle = [](const auto &v) -> std::optional<Triangle> { return Triangle{{v[0], v[1]}, {v[2], v[3]}, {v[4], v[5]}}; };
 
     return std::optional(v).and_then(check_size).transform(make_triangle).value_or(std::nullopt);
 }

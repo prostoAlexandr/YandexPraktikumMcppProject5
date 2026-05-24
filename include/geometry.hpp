@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdlib>
 #include <format>
 #include <numbers>
 #include <ranges>
@@ -24,8 +25,11 @@ struct Point2D {
     // Comparison
     [[nodiscard]] constexpr bool operator<(const Point2D &other) const noexcept { return x < other.x && y < other.y; }
     [[nodiscard]] constexpr bool operator==(const Point2D &other) const noexcept {
-        return x == other.x && y == other.y;
+        constexpr static double EPS = 1e-6;
+        return std::abs(x - other.x) < EPS && std::abs(y - other.y) < EPS;
     }
+
+    [[nodiscard]] constexpr auto operator<=>(const Point2D &other) const noexcept = default;
 
     // Binary math operators
     [[nodiscard]] constexpr Point2D operator+(const Point2D &other) const noexcept {
@@ -87,7 +91,13 @@ struct BoundingBox {
 
     [[nodiscard]] constexpr double Width() const noexcept { return max_x - min_x; }
     [[nodiscard]] constexpr double Height() const noexcept { return max_y - min_y; }
-    [[nodiscard]] constexpr Point2D Center() const noexcept { return {(min_x + max_x) / 2, (min_y + max_y) / 2}; }};
+    [[nodiscard]] constexpr Point2D Center() const noexcept { return {(min_x + max_x) / 2, (min_y + max_y) / 2}; }
+    [[nodiscard]] constexpr bool operator==(const BoundingBox &other) const noexcept {
+        constexpr static double EPS = 1e-6;
+        return std::abs(min_x - other.min_x) < EPS && std::abs(max_x - other.max_x) < EPS &&
+               std::abs(min_y - other.min_y) < EPS && std::abs(max_y - other.max_y) < EPS;
+    }
+};
 
 struct Line {
     Point2D start, end;
@@ -106,6 +116,7 @@ struct Line {
         return {Point2D{start.x, start.y}, {end.x, end.y}};
     }
     [[nodiscard]] constexpr Lines2D<2> Lines() const noexcept { return {{start.x, end.x}, {start.y, end.y}}; }
+    [[nodiscard]] constexpr auto operator<=>(const Line &other) const = default;
 };
 
 struct Triangle {
@@ -123,6 +134,7 @@ struct Triangle {
     [[nodiscard]] constexpr Point2D Center() const noexcept { return (a + b + c) / 3.0; }
 
     [[nodiscard]] constexpr Lines2D<4> Lines() const noexcept { return {{a.x, b.x, c.x, a.x}, {a.y, b.y, c.y, a.y}}; }
+    [[nodiscard]] constexpr auto operator<=>(const Triangle &other) const = default;
 };
 
 struct Rectangle {
@@ -151,6 +163,7 @@ struct Rectangle {
         return {{bottom_left.x, bottom_left.x, bottom_left.x + width, bottom_left.x + width, bottom_left.x},
                 {bottom_left.y, bottom_left.y + height, bottom_left.y + height, bottom_left.y, bottom_left.y}};
     }
+    [[nodiscard]] constexpr auto operator<=>(const Rectangle &other) const = default;
 };
 
 struct RegularPolygon {
@@ -188,6 +201,7 @@ struct RegularPolygon {
         lines.PushBack(lines.Front());
         return lines;
     }
+    [[nodiscard]] constexpr auto operator<=>(const RegularPolygon &other) const = default;
 };
 
 struct Circle {
@@ -222,6 +236,7 @@ struct Circle {
         lines.PushBack(lines.Front());
         return lines;
     }
+    [[nodiscard]] constexpr auto operator<=>(const Circle &other) const = default;
 };
 
 class Polygon {
