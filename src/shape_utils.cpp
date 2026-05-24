@@ -285,4 +285,21 @@ std::optional<size_t> FindHighestShape(std::span<const Shape> shapes) {
                                      return std::visit([](const auto &shape) { return shape.Height(); }, shape);
                                  }));
 }
+
+std::optional<size_t> FindLowestShape(std::span<const Shape> shapes) {
+
+    /*
+     * Используйте библиотеку ranges, чтобы найти самую высокую фигуру
+     *
+     * Важно: использование ручной итерации по фигурам не разрешается
+     */
+
+    if (shapes.empty()) {
+        return std::nullopt;
+    }
+
+    return std::ranges::distance(shapes.begin(), std::ranges::min_element(shapes, {}, [](const Shape &shape) {
+                                     return std::visit([](const auto &shape) { return shape.Height(); }, shape);
+                                 }));
+}
 }
